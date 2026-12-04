@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Princess Birthday Special — Online Multiplayer Museum</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+:root{
+ --bg:#210817;--fg:#fff0f5;--ac:#ff4d88;--gold:#ffd78a;
+ --glass:rgba(39,8,27,.76);--line:rgba(255,190,214,.28);
+ color-scheme:dark
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--fg);
+ font-family:Inter,system-ui,-apple-system,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#join,#rot{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;
+ background:radial-gradient(ellipse at 50% 30%,#702443 0%,#3a1028 45%,#160611 100%)}
+#join:before{content:"";position:absolute;inset:16px;border:1px solid rgba(255,210,225,.25);
+ border-radius:28px;pointer-events:none}
+#join>*{position:relative}
+#rot{display:none;z-index:20;background:rgba(20,4,14,.96)}
+@media (orientation:portrait){#rot{display:flex}}
+h1{margin:0;font-family:Georgia,serif;font-weight:500;font-size:clamp(1.8rem,5vw,3rem);
+ letter-spacing:.02em;text-shadow:0 5px 30px rgba(255,80,145,.45)}
+#join .sub{max-width:420px;color:#f6c8d9;line-height:1.55;font-size:.95rem}
+button,input{font:inherit;border-radius:999px;border:1px solid transparent;padding:11px 18px}
+button{background:linear-gradient(135deg,#ff79a7,#e52f72);color:white;font-weight:650;
+ box-shadow:0 8px 24px rgba(229,47,114,.24);cursor:pointer;transition:transform .18s,filter .18s}
+button:active{transform:scale(.96);filter:brightness(1.08)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+input{background:rgba(255,235,243,.12);color:var(--fg);border-color:var(--line)}
+input::placeholder{color:#e8b8cb}
+#nm{width:min(320px,85vw);text-align:center;padding:14px 18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;align-items:center;
+ justify-content:space-between;gap:8px;z-index:4;pointer-events:none}
+#who{font-size:.85rem;font-weight:650;padding:10px 14px;border:1px solid var(--line);
+ background:var(--glass);backdrop-filter:blur(14px);border-radius:999px;max-width:40vw;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hud>span:last-child{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+#hud button{pointer-events:auto;padding:9px 12px;font-size:.82rem;
+ border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)}
+#msg{display:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);text-align:center;
+ font-size:.82rem;line-height:1.4;padding:9px 15px;max-width:90vw;z-index:3;
+ color:#ffe2ec;background:var(--glass);border:1px solid var(--line);
+ border-radius:999px;backdrop-filter:blur(12px);pointer-events:none}
+#chat{position:fixed;right:12px;top:68px;bottom:62px;width:min(360px,calc(100vw - 24px));
+ z-index:6;display:none;flex-direction:column;background:rgba(35,7,24,.94);
+ border:1px solid var(--line);border-radius:22px;padding:12px;gap:9px;
+ box-shadow:0 18px 60px rgba(0,0,0,.35);backdrop-filter:blur(18px)}
+#cl{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:7px;touch-action:pan-y}
+.m{max-width:85%;padding:9px 12px;border-radius:16px 16px 16px 5px;
+ background:#54203a;font-size:.9rem;word-break:break-word;align-self:flex-start}
+.m.me{background:linear-gradient(135deg,#ff79a7,#dc3975);align-self:flex-end;
+ border-radius:16px 16px 5px 16px}
+.m small{display:block;opacity:.72;font-size:.7rem;margin-bottom:3px}
+#ce{display:flex;gap:4px;justify-content:space-between}
+#ce button{background:rgba(255,255,255,.08);box-shadow:none;padding:5px 7px;font-size:1.1rem}
+#cr{display:flex;gap:7px}
+#ci{flex:1;min-width:0;font-size:16px;padding:10px 13px}
+#bd{background:#fff;color:#c00;border-radius:10px;padding:0 5px;margin-left:4px;font-size:.7rem}
+#birthday{position:fixed;inset:0;z-index:12;display:none;align-items:center;justify-content:center;
+ padding:22px;background:rgba(18,3,13,.78);backdrop-filter:blur(9px)}
+#birthday .panel{width:min(480px,100%);padding:30px 24px;text-align:center;border-radius:28px;
+ border:1px solid rgba(255,220,230,.35);
+ background:radial-gradient(circle at top,#80304f,#351024 70%);
+ box-shadow:0 24px 90px rgba(0,0,0,.45)}
+#birthday h2{font:500 clamp(2rem,7vw,3rem) Georgia,serif;margin:0 0 12px;color:#ffe0eb}
+#birthday p{line-height:1.65;color:#f7cbd9}
+#birthday .close{margin-top:8px;background:rgba(255,255,255,.12);box-shadow:none;border-color:var(--line)}
+.spark{position:fixed;z-index:13;pointer-events:none;font-size:22px;animation:rise 2.8s ease-out forwards}
+@keyframes rise{0%{transform:translateY(20px) scale(.5) rotate(0);opacity:0}
+ 15%{opacity:1}100%{transform:translateY(-85vh) scale(1.3) rotate(35deg);opacity:0}}
+@media(max-width:600px){
+ #hud{top:8px;left:8px;right:8px}#who{font-size:.72rem;padding:8px 10px}
+ #hud button{font-size:.72rem;padding:8px 9px}
+ #msg{bottom:9px;font-size:.72rem;max-width:94vw}
+}
+
+#ytbox{display:none;position:fixed;inset:0;z-index:15;align-items:center;justify-content:center;
+ padding:18px;background:rgba(15,3,11,.76);backdrop-filter:blur(8px)}
+#ytbox.open{display:flex}
+.ytpanel{position:relative;width:min(440px,100%);padding:25px 20px 20px;border-radius:24px;
+ background:linear-gradient(145deg,#54213b,#260b1b);border:1px solid var(--line);
+ box-shadow:0 22px 70px rgba(0,0,0,.48);text-align:center}
+.ytpanel h2{font:500 1.6rem Georgia,serif;margin:0 0 10px}
+.ytpanel p,.ytpanel small{color:#f0c5d5;line-height:1.5}
+#yturl{width:100%;margin:10px 0 12px;border-radius:12px}
+.ytrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.ytclose{position:absolute;right:12px;top:12px;padding:6px 10px}
+#youtube-screen{position:fixed;display:none;z-index:2;overflow:hidden;pointer-events:auto;
+ background:#000;transform-origin:top left}
+#youtube-screen iframe{width:100%;height:100%;border:0}
+</style></head><body>
+<div id="rot"><h1>📱↻</h1><div>Phone landscape madhe phirva</div></div>
+<div id="join"><h1>💕 Our Romantic Museum</h1>
+<input id="nm" placeholder="Tumche naav" maxlength="16">
+<div class="row"><button id="b1">I'm Ritesh 👔</button><button id="b2">I'm Tanvi 👗</button></div><button id="copy-invite" type="button">🔗 Copy invite link</button>
+<div class="sub">Dono players same invite link open karein. Ek room mein maximum 2 players.</div><div id="connection-status" class="sub">Connecting to online room…</div></div>
+<div id="hud"><span id="who"></span><span><button id="chb">💬<b id="bd" hidden></b></button> <button id="mus">🎵 Music</button> <button id="mof">⏹🎵</button> <button id="tvb">📺 YouTube TV</button> <button id="tof">⏹📺</button> <button id="bday">🎂 Surprise</button></span></div>
+<div id="msg">Left side: move · Right side: look · Photo frame var tap kara</div>
+<div id="birthday"><div class="panel"><h2>Happy Birthday, Princess! 💗</h2><p>Every memory with you deserves its own little universe. May your day be filled with magic, laughter and beautiful surprises. You are truly special. ✨</p><button id="bdayClose" class="close">Back to our museum</button></div></div>
+<div id="chat"><div id="cl"></div><div id="ce"><button>❤️</button><button>😘</button><button>🥰</button><button>😍</button><button>😂</button><button>🌹</button></div><div id="cr"><input id="ci" placeholder="Message..." maxlength=300 autocomplete="off"><button id="cs">➤</button></div></div>
+<input type="file" id="fp" accept="image/*" hidden><input type="file" id="fa" accept="audio/*" hidden><input type="file" id="fv" accept="video/*" hidden>
+<div id="ytbox" aria-hidden="true">
+ <div class="ytpanel">
+  <button id="ytclose" class="ytclose" type="button">✕</button>
+  <h2>📺 Our YouTube TV</h2>
+  <p>Paste a YouTube video link or video ID. Both players in the museum will receive the same video.</p>
+  <input id="yturl" placeholder="Paste YouTube link or video ID" autocomplete="off">
+  <div class="ytrow"><button id="ytsearch" type="button">Search YouTube</button><button id="ytplay" type="button">Play for both ▶</button></div>
+  <small>Tip: Search YouTube in a new tab, copy a video link, then paste it here.</small>
+ </div>
+</div>
+<div id="youtube-screen"><div id="yt-player"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+let me=null,started=false;
+const roomId=(new URLSearchParams(location.search).get('room')||'princess-museum').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40)||'princess-museum';
+const socket=io({transports:['websocket','polling'],reconnection:true,reconnectionAttempts:Infinity});
+let onlineReady=false;
+socket.on('connect',()=>{onlineReady=true;const s=$('connection-status');if(s)s.textContent='Online room ready · Room: '+roomId;if(me)joinOnlineRoom()});
+socket.on('disconnect',()=>{onlineReady=false;const s=$('connection-status');if(s)s.textContent='Reconnecting to online room…'});
+socket.on('connect_error',e=>{const s=$('connection-status');if(s)s.textContent='Connection issue · '+e.message});
+socket.on('room:full',()=>{const s=$('connection-status');if(s)s.textContent='This room already has two players. Use the same invite link only with the two intended players.';$('join').style.display='flex'});
+function joinOnlineRoom(){if(!me||!socket.connected)return;socket.emit('room:join',{roomId,role:me.role,name:me.name});}
+function makeSnapshot(payload){return {docs:(payload.docs||[]).map(x=>({id:x.id,data:()=>x.data})),data:()=>payload.data||null};}
+const DB={collection(name){return {doc(id){return {set(data){return new Promise((resolve,reject)=>{socket.timeout(8000).emit('db:set',{roomId,collection:name,id,data},(err,result)=>err?reject(err):result&&result.ok?resolve(result):reject(new Error(result?.error||'Save failed')))});},onSnapshot(cb,err){const handler=p=>{if(p.collection===name&&p.id===id)cb(makeSnapshot(p));};socket.on('db:snapshot',handler);socket.emit('db:subscribe',{roomId,collection:name,id});return ()=>socket.off('db:snapshot',handler);}};},onSnapshot(cb,err){const handler=p=>{if(p.collection===name&&p.id==null)cb(makeSnapshot(p));};socket.on('db:snapshot',handler);socket.emit('db:subscribe',{roomId,collection:name});return ()=>socket.off('db:snapshot',handler);}};}};
+const AS={async upload(blob){return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve({url:r.result});r.onerror=reject;r.readAsDataURL(blob);});}};
+
+ $('bday').onclick=()=>{$('birthday').style.display='flex';for(let i=0;i<24;i++){const s=document.createElement('div');s.className='spark';s.textContent=['💗','✨','🌸','💕','🎉'][i%5];s.style.left=(Math.random()*100)+'vw';s.style.bottom='-25px';s.style.animationDelay=(Math.random()*.8)+'s';document.body.appendChild(s);setTimeout(()=>s.remove(),3800)}};
+ $('bdayClose').onclick=()=>$('birthday').style.display='none';
+ $('birthday').addEventListener('click',e=>{if(e.target.id==='birthday')$('birthday').style.display='none'});
+
+
+$('b1').onclick=()=>go('R');$('b2').onclick=()=>go('T');
+$('copy-invite').onclick=async()=>{const u=new URL(location.href);u.searchParams.set('room',roomId);try{await navigator.clipboard.writeText(u.href);$('connection-status').textContent='Invite link copied! Send it to the other player.'}catch(e){prompt('Copy this invite link:',u.href)}};
+function go(r){me={role:r,name:$('nm').value.trim()||(r=='R'?'Ritesh':'Tanvi')};$('join').style.display='none';$('who').textContent='💗 '+me.name;joinOnlineRoom();if(!started){started=true;init()}}
+function init(){
+const W=innerWidth,H=innerHeight;
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x2a0a1a);sc.fog=new THREE.Fog(0x2a0a1a,8,30);
+const cam=new THREE.PerspectiveCamera(70,W/H,.1,60);cam.rotation.order='YXZ';
+const rd=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});rd.setPixelRatio(Math.min(devicePixelRatio,1.75));rd.setSize(W,H);rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;rd.outputEncoding=THREE.sRGBEncoding;rd.toneMapping=THREE.ACESFilmicToneMapping;rd.toneMappingExposure=1.12;document.body.appendChild(rd.domElement);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.72,metalness:.08},o));
+const add=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);sc.add(o);return o};
+sc.add(new THREE.HemisphereLight(0xffd9e7,0x351024,1.05));
+ const ambient=new THREE.AmbientLight(0xffc0d4,.42);sc.add(ambient);
+ const keyLight=new THREE.DirectionalLight(0xffd5e5,1.35);keyLight.position.set(5,9,7);keyLight.castShadow=true;keyLight.shadow.mapSize.set(1024,1024);sc.add(keyLight);
+const frames=[];const walls=[];const fmap={};
+ const dustGeo=new THREE.BufferGeometry(),dustCount=180,dustPos=new Float32Array(dustCount*3);
+ for(let i=0;i<dustCount;i++){dustPos[i*3]=Math.random()*40;dustPos[i*3+1]=Math.random()*3.2+.2;dustPos[i*3+2]=(Math.random()-.5)*9}
+ dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+ const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xffc6dc,size:.045,transparent:true,opacity:.62}));
+ sc.add(dust);
+const fm=M(0xc9a24a,{metalness:.6,roughness:.4});
+const names=['Our First Meet','Memories','Us Together','Dreams'];
+function ph(t){const c=document.createElement('canvas');c.width=256;c.height=192;const g=c.getContext('2d');g.fillStyle='#5a1a38';g.fillRect(0,0,256,192);g.fillStyle='#ff8fb5';g.font='60px serif';g.textAlign='center';g.fillText('♥',128,95);g.font='16px sans-serif';g.fillText('tap: photo add kara',128,140);return new THREE.CanvasTexture(c)}
+for(let r=0;r<4;r++){
+ const x0=r*10;
+ add(new THREE.PlaneGeometry(10,10),M(r%2?0x7a2a4a:0x6a1f3f),x0+5,0,0).rotation.x=-Math.PI/2;
+ const ce=add(new THREE.PlaneGeometry(10,10),M(0x3a1028),x0+5,3.5,0);ce.rotation.x=Math.PI/2;
+ for(const s of[-1,1]){const w=add(new THREE.BoxGeometry(10,3.5,.2),M(0x78334f),x0+5,1.75,s*5);walls.push(w)
+  for(let i=0;i<5;i++){
+   const fx=x0+1+i*2,fz=s*4.85,ry=s>0?Math.PI:0;
+   const fr=add(new THREE.BoxGeometry(1.5,1.15,.08),fm,fx,1.8,fz);fr.rotation.y=ry;
+   const pl=new THREE.Mesh(new THREE.PlaneGeometry(1.34,1),new THREE.MeshBasicMaterial({map:ph()}));pl.position.set(fx,1.8,fz-s*.05);pl.rotation.y=ry;pl.userData.frame=1;pl.userData.fid='f'+r+(s>0?'s':'n')+i;fmap[pl.userData.fid]=pl;sc.add(pl);frames.push(pl)}}
+ if(r<3){for(const z of[-3.4,3.4])add(new THREE.BoxGeometry(.2,3.5,3.2),M(0x78334f),x0+10,1.75,z)}
+ // romantic decor: candles + lights + heart balloons + petals
+ for(const[cx,cz]of[[x0+1,-4],[x0+9,-4],[x0+1,4],[x0+9,4]]){add(new THREE.CylinderGeometry(.08,.08,.5),M(0xfff0e0),cx,.25,cz);add(new THREE.SphereGeometry(.06),new THREE.MeshBasicMaterial({color:0xffb040}),cx,.55,cz);const l=new THREE.PointLight(0xff9a60,.7,7);l.position.set(cx,.8,cz);sc.add(l)}
+ const hs=new THREE.Shape();hs.moveTo(0,0);hs.bezierCurveTo(0,.3,-.5,.3,-.5,0);hs.bezierCurveTo(-.5,-.4,0,-.5,0,-.8);hs.bezierCurveTo(0,-.5,.5,-.4,.5,0);hs.bezierCurveTo(.5,.3,0,.3,0,0);
+ for(let i=0;i<3;i++){const h=add(new THREE.ShapeGeometry(hs),new THREE.MeshBasicMaterial({color:0xff2e63,side:2}),x0+2.5+i*2.5,2.7+i%2*.3,-1+i);h.scale.setScalar(.5);h.userData.fl=1;frames.push(h);h.userData.frame=0}
+ for(let i=0;i<14;i++)add(new THREE.CircleGeometry(.12,8),new THREE.MeshBasicMaterial({color:0xe0245e,side:2}),x0+1+Math.random()*8,.02,-3+Math.random()*6).rotation.x=-Math.PI/2;
+ // sofa (room 1 & 3 & 4)
+ if(r!=1){const sx=x0+5,sz=-3.6;add(new THREE.BoxGeometry(2.6,.5,.9),M(0xb03060),sx,.3,sz);add(new THREE.BoxGeometry(2.6,.7,.2),M(0x902050),sx,.75,sz-.4);add(new THREE.BoxGeometry(.2,.5,.9),M(0x902050),sx-1.3,.5,sz);add(new THREE.BoxGeometry(.2,.5,.9),M(0x902050),sx+1.3,.5,sz)}
+ // title
+ const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#ffd1e1';g.font='bold 56px serif';g.textAlign='center';g.fillText(names[r],256,80);
+ const t=add(new THREE.PlaneGeometry(4,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}),x0+5,3.1,-4.8);
+}
+// TV in room 2 (index 1)
+const tvc=document.createElement('canvas');tvc.width=256;tvc.height=144;const tg=tvc.getContext('2d');tg.fillStyle='#111';tg.fillRect(0,0,256,144);tg.fillStyle='#ff8fb5';tg.font='20px sans-serif';tg.textAlign='center';tg.fillText('📺 YouTube TV',128,78);
+const tvTex=new THREE.CanvasTexture(tvc);
+add(new THREE.BoxGeometry(2.6,1.6,.12),M(0x111111),15,1.7,-4.75);
+const tv=new THREE.Mesh(new THREE.PlaneGeometry(2.4,1.4),new THREE.MeshBasicMaterial({map:tvTex}));tv.position.set(15,1.7,-4.67);tv.userData.tv=1;sc.add(tv);frames.push(tv);
+add(new THREE.BoxGeometry(2.6,.5,.9),M(0xb03060),15,.3,-2.8);
+// avatars
+function avatar(role){
+ const g=new THREE.Group(),R=role==='R';
+ const mat=(c,rough=.72,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
+ const skin=mat(0xe9b995,.82),skinShade=mat(0xd99d7e,.85);
+ const hair=mat(R?0x30202a:0x24131e,.92),shirt=mat(R?0x344d78:0xf1a0bd,.62);
+ const cloth=mat(R?0x202b43:0xb94c78,.78),shoe=mat(0x211923,.8);
+ const white=mat(0xfff4f5,.45),iris=mat(0x493044,.4),gold=mat(0xe7b967,.3,.55);
+ const sph=(x,y,z,sx,sy,sz,m)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);g.add(o);return o};
+ const cyl=(x,y,z,rt,rb,h,m,seg=18)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);o.position.set(x,y,z);g.add(o);return o};
+ const limb=(x1,y1,z1,x2,y2,z2,r1,r2,m)=>{
+   const A=new THREE.Vector3(x1,y1,z1),B=new THREE.Vector3(x2,y2,z2),d=B.clone().sub(A);
+   const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),16),m);
+   o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());g.add(o);
+   sph(x1,y1,z1,r1,r1,r1,m);sph(x2,y2,z2,r2,r2,r2,m);return o;
+ };
+ // legs, shoes and a natural torso silhouette
+ for(const x of [-.105,.105]){
+   limb(x,.67,0,x*1.05,.27,.015,.085,.065,cloth);
+   sph(x,.12,.065,.105,.075,.17,shoe);
+ }
+ if(R){
+   // tailored jacket and shirt
+   sph(0,1.02,0,.265,.34,.16,shirt);
+   sph(0,1.12,.145,.105,.17,.025,white);
+   const tie=cyl(0,1.02,.17,.026,.012,.22,mat(0xc34e72,.45));tie.rotation.z=Math.PI;
+   sph(0,1.39,0,.075,.09,.075,skin);
+ }else{
+   // fitted bodice and flared princess dress
+   cyl(0,.91,0,.20,.29,.43,shirt,24);
+   const skirt=new THREE.Mesh(new THREE.CylinderGeometry(.43,.25,.55,32,1),cloth);
+   skirt.position.y=.56;g.add(skirt);
+   const belt=cyl(0,.76,0,.255,.255,.055,gold,32);
+   sph(0,1.12,.015,.09,.11,.085,skin);
+ }
+ // shoulders, arms and hands
+ for(const side of [-1,1]){
+   sph(side*.245,1.22,0,.12,.12,.12,shirt);
+   limb(side*.27,1.2,0,side*.34,.88,.04,.075,.055,shirt);
+   limb(side*.34,.88,.04,side*.31,.75,.09,.055,.045,skin);
+ }
+ // head and ears
+ sph(0,1.58,0,.205,.245,.19,skin);
+ for(const x of [-.205,.205])sph(x,1.58,0,.045,.07,.045,skinShade);
+ // hair cap, fringe and side locks
+ sph(0,1.76,-.018,.215,.14,.20,hair);
+ sph(0,1.69,.145,.205,.075,.075,hair);
+ if(!R){
+   for(const x of [-.18,.18]){
+     const lock=sph(x,1.48,-.015,.075,.29,.095,hair);
+     lock.rotation.z=x<0?-.08:.08;
+   }
+   sph(.16,1.84,-.02,.085,.09,.085,hair);
+ }else{
+   sph(-.12,1.68,.13,.12,.07,.07,hair);
+ }
+ // eyes, pupils, brows and nose on the front (+z)
+ for(const x of [-.075,.075]){
+   sph(x,1.61,.172,.035,.027,.018,white);
+   sph(x,1.61,.19,.014,.019,.01,iris);
+   sph(x,1.665,.178,.045,.012,.012,hair);
+ }
+ sph(0,1.555,.195,.018,.025,.018,skinShade);
+ // subtle smile
+ const smile=new THREE.Mesh(new THREE.TorusGeometry(.035,.006,6,16,Math.PI),mat(0x9d5364));
+ smile.position.set(0,1.51,.184);smile.rotation.z=Math.PI;g.add(smile);
+ if(!R){
+   // delicate hair accessory and necklace
+   sph(-.16,1.82,.07,.045,.045,.025,gold);
+   sph(0,1.28,.16,.018,.018,.012,gold);
+ }else{
+   // jacket buttons
+   for(let y of [1.02,.91,.80])sph(.045,y,.16,.012,.012,.008,gold);
+ }
+ g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+ sc.add(g);return g;
+}
+function label(t){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='#fff';g.font='bold 34px sans-serif';g.textAlign='center';g.fillText(t,128,44);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(1.2,.3,1);s.position.y=1.65;return s}
+// player
+const P={x:2,z:0,yaw:-Math.PI/2,pitch:0};
+const rem={};
+socket.on('room:state',peers=>{const seen={};(peers||[]).forEach(p=>{if(p.id===socket.id)return;const d=p.presence;if(!d||d.x==null)return;seen[p.id]=1;let a=rem[p.id];if(!a){a=rem[p.id]={g:avatar(d.role)};a.g.add(label(String(d.name||'💕').slice(0,16)))}a.g.position.set(d.x,0,d.z);a.g.rotation.y=d.yaw||0});for(const k in rem)if(!seen[k]){sc.remove(rem[k].g);delete rem[k]}});
+let last=0;function sync(){const n=Date.now();if(!socket.connected||n-last<200)return;last=n;socket.emit('presence',{roomId,presence:{x:+P.x.toFixed(2),z:+P.z.toFixed(2),yaw:+P.yaw.toFixed(2),role:me.role,name:me.name}})}
+// controls
+const T={};const mv={x:0,y:0};
+const cv=rd.domElement;
+cv.addEventListener('touchstart',e=>{for(const t of e.changedTouches)T[t.identifier]={x:t.clientX,y:t.clientY,sx:t.clientX,sy:t.clientY,t:Date.now(),L:t.clientX<innerWidth/2}},{passive:true});
+cv.addEventListener('touchmove',e=>{for(const t of e.changedTouches){const o=T[t.identifier];if(!o)continue;if(o.L){mv.x=Math.max(-1,Math.min(1,(t.clientX-o.sx)/50));mv.y=Math.max(-1,Math.min(1,(t.clientY-o.sy)/50))}else{P.yaw-=(t.clientX-o.x)*.006;P.pitch=Math.max(-.6,Math.min(.6,P.pitch-(t.clientY-o.y)*.004));o.x=t.clientX;o.y=t.clientY}}},{passive:true});
+cv.addEventListener('touchend',e=>{for(const t of e.changedTouches){const o=T[t.identifier];if(!o)continue;if(o.L){mv.x=mv.y=0}else if(Date.now()-o.t<250&&Math.hypot(t.clientX-o.sx,t.clientY-o.sy)<12)pick(t.clientX,t.clientY);delete T[t.identifier]}});
+cv.addEventListener('click',e=>{if(e.pointerType=='mouse')pick(e.clientX,e.clientY)});
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+let target=null;const ray=new THREE.Raycaster();
+function pick(x,y){ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,-(y/innerHeight)*2+1),cam);const h=ray.intersectObjects(frames.filter(f=>f.userData.frame||f.userData.tv))[0];if(!h)return;if(h.object.userData.tv){openYT()}else if(h.object.userData.frame){target=h.object;$('fp').click()}}
+function setTex(m,url,cb){const im=new Image();im.onload=()=>{const t=new THREE.Texture(im);t.needsUpdate=true;m.material.map=t;m.material.needsUpdate=true;cb&&cb(im)};im.src=url}
+DB.collection('frames').onSnapshot(s=>{s.docs.forEach(d=>{const x=d.data(),m=fmap[d.id];if(x&&x.url&&m&&m.userData.url!==x.url){m.userData.url=x.url;setTex(m,x.url)}})},e=>console.warn('Frame sync:',e));
+$('tvb').textContent='📺 YouTube TV';
+$('tvb').onclick=()=>openYT();
+$('ytclose').onclick=()=>{$('ytbox').classList.remove('open')};
+$('ytbox').addEventListener('click',e=>{if(e.target.id==='ytbox')$('ytbox').classList.remove('open')});
+function openYT(){$('ytbox').classList.add('open');$('yturl').focus()}
+function extractYT(v){
+ v=(v||'').trim();if(/^[A-Za-z0-9_-]{11}$/.test(v))return v;
+ try{const u=new URL(v);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1).split('/')[0];
+ if(u.hostname.includes('youtube.com'))return u.searchParams.get('v')||((u.pathname.match(/\/embed\/([^/?]+)/)||[])[1])||null;}catch(e){}
+ return null;
+}
+$('ytsearch').onclick=()=>window.open('https://www.youtube.com/','_blank','noopener');
+$('ytplay').onclick=async()=>{
+ const id=extractYT($('yturl').value);if(!id){$('yturl').focus();return}
+ $('ytbox').classList.remove('open');
+ const state={videoId:id,playing:true,at:0,updatedAt:Date.now(),by:me.name};
+ try{await DB.collection('tv').doc('youtube').set(state);
+   applyYTState(state);
+ }catch(e){console.error('Shared YouTube playback unavailable:',e);applyYTState(state)}
+};
+let ytPlayer=null,ytApiLoading=false,ytDesired=null,ytApplying=false,ytLastStateWrite=0;
+function loadYTApi(done){
+ if(window.YT&&window.YT.Player){done();return}
+ if(ytApiLoading){const w=setInterval(()=>{if(window.YT&&window.YT.Player){clearInterval(w);done()}},250);return}
+ ytApiLoading=true;const scp=document.createElement('script');scp.src='https://www.youtube.com/iframe_api';
+ document.head.appendChild(scp);const old=window.onYouTubeIframeAPIReady;
+ window.onYouTubeIframeAPIReady=()=>{if(old)old();done()};
+}
+function ensureYTPlayer(){
+ if(ytPlayer)return;
+ loadYTApi(()=>{
+   if(ytPlayer)return;
+   ytPlayer=new YT.Player('yt-player',{width:'100%',height:'100%',videoId:ytDesired&&ytDesired.videoId,
+     playerVars:{playsinline:1,controls:1,rel:0,modestbranding:1,enablejsapi:1},
+     events:{onReady:()=>{if(ytDesired)applyYTState(ytDesired)},onStateChange:ytStateChanged,
+       onError:e=>console.warn('YouTube embed error:',e.data)}});
+ });
+}
+function applyYTState(st){
+ if(!st||!st.videoId)return;ytDesired=st;
+ $('youtube-screen').style.display='block';ensureYTPlayer();
+ if(!ytPlayer||!ytPlayer.loadVideoById)return;
+ ytApplying=true;
+ const elapsed=st.playing?Math.max(0,(Date.now()-(st.updatedAt||Date.now()))/1000):0;
+ const sec=(st.at||0)+elapsed;
+ const same=ytPlayer.getVideoData&&ytPlayer.getVideoData().video_id===st.videoId;
+ if(!same)ytPlayer.loadVideoById({videoId:st.videoId,startSeconds:sec});
+ else if(st.playing){
+   const current=ytPlayer.getCurrentTime?ytPlayer.getCurrentTime():0;
+   if(Math.abs(current-sec)>2.5)ytPlayer.seekTo(sec,true);
+   ytPlayer.playVideo();
+ }else{
+   const current=ytPlayer.getCurrentTime?ytPlayer.getCurrentTime():0;
+   if(Math.abs(current-(st.at||0))>1.2)ytPlayer.seekTo(st.at||0,true);
+   ytPlayer.pauseVideo();
+ }
+ setTimeout(()=>ytApplying=false,2400);
+}
+async function ytStateChanged(e){
+ if(ytApplying||!ytPlayer||!ytPlayer.getVideoData)return;
+ if(e.data!==1&&e.data!==2&&e.data!==0)return;
+ const now=Date.now();if(now-ytLastStateWrite<1200)return;ytLastStateWrite=now;
+ const st={videoId:ytPlayer.getVideoData().video_id,playing:e.data===1,at:ytPlayer.getCurrentTime()||0,updatedAt:now,by:me.name};ytDesired=st;
+ try{await DB.collection('tv').doc('youtube').set(st)}catch(err){console.warn('YouTube sync write failed:',err)}
+}
+// The person who most recently pressed play/pause controls the shared timeline.
+// Periodic timestamps let the other device correct small playback drift.
+setInterval(async()=>{
+ if(!ytPlayer||!ytDesired||ytDesired.by!==me.name||!ytPlayer.getVideoData||ytPlayer.getPlayerState()!==1)return;
+ const now=Date.now();if(now-ytLastStateWrite<3800)return;ytLastStateWrite=now;
+ const st={videoId:ytPlayer.getVideoData().video_id,playing:true,at:ytPlayer.getCurrentTime()||0,updatedAt:now,by:me.name};
+ try{await DB.collection('tv').doc('youtube').set(st)}catch(err){console.warn('YouTube timeline sync failed:',err)}
+},4000);
+(async()=>{try{DB.collection('tv').doc('youtube').onSnapshot(s=>{const x=s&&s.data&&s.data();if(x&&x.videoId&&(!ytDesired||x.updatedAt!==ytDesired.updatedAt))applyYTState(x)},e=>console.warn('YouTube sync listener:',e));
+}catch(e){console.warn('YouTube sync unavailable:',e)}})();
+$('fp').onchange=e=>{const f=e.target.files[0],m=target;e.target.value='';if(!f||!m)return;const u=URL.createObjectURL(f);setTex(m,u,im=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(async b=>{try{const r=await AS.upload(b);m.userData.url=r.url;await DB.collection('frames').doc(m.userData.fid).set({url:r.url});say('')}catch(er){say('')}},'image/jpeg',.85)})};
+function say(t){/* Intentionally no bottom info/toast text. */}
+let chOpen=false,unread=0,seen=null,all=[];
+const cl=$('cl'),ci=$('ci');
+function badge(){const b=$('bd');b.hidden=!unread;b.textContent=unread}
+function renderChat(){cl.textContent='';all.slice(-60).forEach(m=>{const d=document.createElement('div');d.className='m'+(m.mine?' me':'');const s=document.createElement('small');s.textContent=m.n;d.appendChild(s);d.appendChild(document.createTextNode(m.x));cl.appendChild(d)});cl.scrollTop=cl.scrollHeight}
+$('chb').onclick=()=>{chOpen=!chOpen;$('chat').style.display=chOpen?'flex':'none';if(chOpen){unread=0;badge();renderChat()}};
+ci.addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')sendC()});ci.addEventListener('keyup',e=>e.stopPropagation());
+$('cs').onclick=sendC;
+document.querySelectorAll('#ce button').forEach(b=>b.onclick=()=>{ci.value+=b.textContent;ci.focus()});
+async function sendC(){
+ const x=ci.value.trim();if(!x)return;
+ const btn=$('cs');btn.disabled=true;
+ try{
+   const t=Date.now(),id=t+'_'+Math.random().toString(36).slice(2,9);
+   await DB.collection('chat').doc(id).set({n:me.name,r:me.role,t:t,x:x});
+   ci.value='';ci.focus();
+ }catch(e){console.error('Message send failed:',e);say('');}
+ finally{btn.disabled=false}
+}
+(async()=>{
+ try{
+   DB.collection('chat').onSnapshot(s=>{
+     const rows=s.docs.map(q=>Object.assign({id:q.id},q.data())).filter(q=>q.x).sort((a,b)=>(a.t||0)-(b.t||0));
+     rows.forEach(q=>q.mine=q.n===me.name&&q.r===me.role);
+     const first=seen===null;if(first)seen=new Set();
+     rows.forEach(q=>{if(!seen.has(q.id)){seen.add(q.id);if(!first&&!q.mine&&!chOpen){unread++;badge()}}});
+     all=rows;if(chOpen)renderChat();
+   },e=>console.error('Chat listener failed:',e));
+ }catch(e){console.error('Chat connection failed:',e)}
+})();
+let au=null;$('mus').onclick=()=>$('fa').click();
+$('fa').onchange=e=>{const f=e.target.files[0];if(!f)return;if(au)au.pause();au=new Audio(URL.createObjectURL(f));au.loop=true;au.play();e.target.value=''};
+$('tvb').onclick=()=>openYT();
+$('mof').onclick=()=>{if(au){au.pause();au=null}};
+$('tof').onclick=()=>{if(ytPlayer&&ytPlayer.stopVideo)ytPlayer.stopVideo();$('youtube-screen').style.display='none'};
+addEventListener('resize',()=>{rd.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+// loop
+const half=new THREE.Vector3();let tm=0;
+function loop(){requestAnimationFrame(loop);tm+=.016;
+ let fx=mv.y,sx=mv.x;if(keys.w||keys.arrowup)fx=-1;if(keys.s||keys.arrowdown)fx=1;if(keys.a||keys.arrowleft)sx=-1;if(keys.d||keys.arrowright)sx=1;
+ const sp=.06,cs=Math.cos(P.yaw),sn=Math.sin(P.yaw);
+ let nx=P.x+(-sn*-fx+cs*sx)*sp*-1*-1,nz=P.z+(-cs*-fx*-1-sn*sx)*sp*-1;
+ nx=P.x+(sx*cs+fx*sn)*sp;nz=P.z+(-sx*sn+fx*cs)*sp;
+ nx=Math.max(.5,Math.min(39.5,nx));nz=Math.max(-4.4,Math.min(4.4,nz));
+ const dv=Math.round(nx/10)*10;if(dv>0&&dv<40&&Math.abs(nx-dv)<.35&&Math.abs(nz)>1.5)nx=P.x;
+ P.x=nx;P.z=nz;
+ cam.position.set(P.x,1.6,P.z);cam.rotation.set(P.pitch,P.yaw,0);
+ frames.forEach(f=>{if(f.userData.fl)f.position.y+=Math.sin(tm*2+f.position.x)*.002});dust.rotation.y=tm*.012;
+ sync();
+ if($('youtube-screen').style.display!=='none'){
+   const corners=[[-1.2,.7,0],[1.2,.7,0],[-1.2,-.7,0],[1.2,-.7,0]].map(v=>{
+     const q=tv.localToWorld(new THREE.Vector3(v[0],v[1],v[2]));q.project(cam);
+     return {x:(q.x*.5+.5)*innerWidth,y:(-q.y*.5+.5)*innerHeight};
+   });
+   const xs=corners.map(q=>q.x),ys=corners.map(q=>q.y),el=$('youtube-screen');
+   const left=Math.min(...xs),top=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-top;
+   el.style.left=left+'px';el.style.top=top+'px';el.style.width=Math.max(0,width)+'px';el.style.height=Math.max(0,height)+'px';
+ }
+ rd.render(sc,cam)}
+loop();
+}
+</script></body></html>

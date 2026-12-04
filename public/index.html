@@ -410,14 +410,46 @@ function solveTVHomography(src,dst){
  }
  return A.map(row=>row[8]);
 }
-const half=new THREE.Vector3();let tm=0;
+const half=new THREE.Vector3();
+const tvVisibilityRay=new THREE.Raycaster();
+let tm=0,tvSightCheckedAt=0,tvSightVisible=false;
+function tvHasClearView(center){
+ // Recheck occlusion 15 times per second to keep mobile rendering lightweight.
+ const now=performance.now();
+ if(now-tvSightCheckedAt<65)return tvSightVisible;
+ tvSightCheckedAt=now;
+ // The YouTube iframe is a DOM overlay, so WebGL cannot depth-occlude it.
+ // Only show it when every sampled point on the TV is the first 3D surface
+ // hit by a ray from the camera. This prevents it appearing over room walls.
+ const samples=[];
+ for(const x of [-.82,0,.82])for(const y of [-.82,0,.82])samples.push([x*1.2,y*.7,0]);
+ const normal=tv.getWorldDirection(new THREE.Vector3());
+ const toCamera=cam.position.clone().sub(center).normalize();
+ if(normal.dot(toCamera)<.12){tvSightVisible=false;return false;} // TV back is facing the camera
+ for(const v of samples){
+  const point=tv.localToWorld(new THREE.Vector3(v[0],v[1],v[2]));
+  const direction=point.clone().sub(cam.position);
+  const distance=direction.length();
+  if(distance<.01){tvSightVisible=false;return false;}
+  tvVisibilityRay.set(cam.position,direction.normalize());
+  tvVisibilityRay.near=0.05;
+  tvVisibilityRay.far=distance+0.03;
+  const hits=tvVisibilityRay.intersectObjects(sc.children,true);
+  if(!hits.length||hits[0].object!==tv){tvSightVisible=false;return false;}
+ }
+ tvSightVisible=true;
+ return true;
+}
 function updateYouTubeScreen(){
  const el=$('youtube-screen');
  if(el.style.display==='none')return;
  tv.updateWorldMatrix(true,false);cam.updateMatrixWorld(true);
  const center=tv.getWorldPosition(new THREE.Vector3());
  const forward=cam.getWorldDirection(new THREE.Vector3());
- if(center.sub(cam.position).dot(forward)<=0){el.style.visibility='hidden';return;}
+ if(center.clone().sub(cam.position).dot(forward)<=0||!tvHasClearView(center)){
+  // Keep the YouTube iframe/player alive and playing; hide only its visual overlay.
+  el.style.visibility='hidden';return;
+ }
  const local=[[-1.2,.7,0],[1.2,.7,0],[-1.2,-.7,0],[1.2,-.7,0]];
  const dst=[];
  for(const v of local){
@@ -430,7 +462,7 @@ function updateYouTubeScreen(){
  const h=solveTVHomography([[0,0],[W,0],[0,H],[W,H]],dst);
  if(!h||h.some(v=>!Number.isFinite(v))){el.style.visibility='hidden';return;}
  const [a,b,c,d,e,f,g,k]=h;
- // CSS matrix3d is column-major: maps the viewport-sized iframe rectangle onto TV corners.
+ // CSS matrix3d maps the player onto the TV only after a clear line-of-sight test.
  el.style.width=W+'px';el.style.height=H+'px';
  el.style.transform='matrix3d('+[a,d,0,g,b,e,0,k,0,0,1,0,c,f,0,1].join(',')+')';
  el.style.visibility='visible';

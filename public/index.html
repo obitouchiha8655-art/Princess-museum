@@ -410,8 +410,18 @@ function loop(){requestAnimationFrame(loop);tm+=.016;
      return {x:(q.x*.5+.5)*innerWidth,y:(-q.y*.5+.5)*innerHeight};
    });
    const xs=corners.map(q=>q.x),ys=corners.map(q=>q.y),el=$('youtube-screen');
-   const left=Math.min(...xs),top=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-top;
-   el.style.left=left+'px';el.style.top=top+'px';el.style.width=Math.max(0,width)+'px';el.style.height=Math.max(0,height)+'px';
+   const left=Math.min(...xs),top=Math.min(...ys),width=Math.max(0.001,Math.max(...xs)-left),height=Math.max(0.001,Math.max(...ys)-top);
+   // Match the YouTube layer to the TV's projected 3D quadrilateral.
+   // Corner order: top-left, top-right, bottom-left, bottom-right.
+   const pct=(value,origin,size)=>Math.max(0,Math.min(100,(value-origin)/size*100));
+   const tl=[pct(corners[0].x,left,width),pct(corners[0].y,top,height)];
+   const tr=[pct(corners[1].x,left,width),pct(corners[1].y,top,height)];
+   const bl=[pct(corners[2].x,left,width),pct(corners[2].y,top,height)];
+   const br=[pct(corners[3].x,left,width),pct(corners[3].y,top,height)];
+   const point=q=>q[0].toFixed(2)+'% '+q[1].toFixed(2)+'%';
+   el.style.left=left+'px';el.style.top=top+'px';el.style.width=width+'px';el.style.height=height+'px';
+   el.style.clipPath='polygon('+[tl,tr,br,bl].map(point).join(',')+')';
+   el.style.webkitClipPath=el.style.clipPath;
  }
  rd.render(sc,cam)}
 loop();

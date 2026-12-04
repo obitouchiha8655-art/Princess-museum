@@ -90,9 +90,9 @@ input::placeholder{color:#e8b8cb}
 #yturl{width:100%;margin:10px 0 12px;border-radius:12px}
 .ytrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .ytclose{position:absolute;right:12px;top:12px;padding:6px 10px}
-#youtube-screen{position:fixed;display:none;z-index:2;overflow:hidden;pointer-events:auto;
- background:#000;transform-origin:top left}
-#youtube-screen iframe{width:100%;height:100%;border:0}
+#youtube-screen{position:fixed;display:none;left:0;top:0;width:100vw;height:100vh;z-index:2;
+ overflow:hidden;pointer-events:auto;background:transparent;transform-origin:0 0;will-change:transform}
+#youtube-screen iframe{display:block;width:100%;height:100%;border:0;max-width:none;max-height:none}
 </style></head><body>
 <div id="rot"><h1>📱↻</h1><div>Phone landscape madhe phirva</div></div>
 <div id="join"><h1>💕 Our Romantic Museum</h1>
@@ -391,8 +391,50 @@ $('tvb').onclick=()=>openYT();
 $('mof').onclick=()=>{if(au){au.pause();au=null}};
 $('tof').onclick=()=>{if(ytPlayer&&ytPlayer.stopVideo)ytPlayer.stopVideo();$('youtube-screen').style.display='none'};
 addEventListener('resize',()=>{rd.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
-// loop
+// Map the full-screen YouTube iframe onto the TV's exact projected 3D quadrilateral.
+// A CSS 2D bounding box/clip alone cannot match perspective, so use a projective homography.
+function solveTVHomography(src,dst){
+ const A=[];
+ for(let i=0;i<4;i++){
+  const [u,v]=src[i], [x,y]=dst[i];
+  A.push([u,v,1,0,0,0,-x*u,-x*v,x]);
+  A.push([0,0,0,u,v,1,-y*u,-y*v,y]);
+ }
+ for(let col=0;col<8;col++){
+  let pivot=col;
+  for(let r=col+1;r<8;r++)if(Math.abs(A[r][col])>Math.abs(A[pivot][col]))pivot=r;
+  if(Math.abs(A[pivot][col])<1e-10)return null;
+  [A[col],A[pivot]]=[A[pivot],A[col]];
+  const div=A[col][col];for(let c=col;c<9;c++)A[col][c]/=div;
+  for(let r=0;r<8;r++)if(r!==col){const f=A[r][col];for(let c=col;c<9;c++)A[r][c]-=f*A[col][c];}
+ }
+ return A.map(row=>row[8]);
+}
 const half=new THREE.Vector3();let tm=0;
+function updateYouTubeScreen(){
+ const el=$('youtube-screen');
+ if(el.style.display==='none')return;
+ tv.updateWorldMatrix(true,false);cam.updateMatrixWorld(true);
+ const center=tv.getWorldPosition(new THREE.Vector3());
+ const forward=cam.getWorldDirection(new THREE.Vector3());
+ if(center.sub(cam.position).dot(forward)<=0){el.style.visibility='hidden';return;}
+ const local=[[-1.2,.7,0],[1.2,.7,0],[-1.2,-.7,0],[1.2,-.7,0]];
+ const dst=[];
+ for(const v of local){
+  const q=tv.localToWorld(new THREE.Vector3(v[0],v[1],v[2]));q.project(cam);
+  if(!Number.isFinite(q.x)||!Number.isFinite(q.y)||q.z>1.05){el.style.visibility='hidden';return;}
+  dst.push([(q.x*.5+.5)*innerWidth,(-q.y*.5+.5)*innerHeight]);
+ }
+ const W=innerWidth,H=innerHeight;
+ if(W<1||H<1)return;
+ const h=solveTVHomography([[0,0],[W,0],[0,H],[W,H]],dst);
+ if(!h||h.some(v=>!Number.isFinite(v))){el.style.visibility='hidden';return;}
+ const [a,b,c,d,e,f,g,k]=h;
+ // CSS matrix3d is column-major: maps the viewport-sized iframe rectangle onto TV corners.
+ el.style.width=W+'px';el.style.height=H+'px';
+ el.style.transform='matrix3d('+[a,d,0,g,b,e,0,k,0,0,1,0,c,f,0,1].join(',')+')';
+ el.style.visibility='visible';
+}
 function loop(){requestAnimationFrame(loop);tm+=.016;
  let fx=mv.y,sx=mv.x;if(keys.w||keys.arrowup)fx=-1;if(keys.s||keys.arrowdown)fx=1;if(keys.a||keys.arrowleft)sx=-1;if(keys.d||keys.arrowright)sx=1;
  const sp=.06,cs=Math.cos(P.yaw),sn=Math.sin(P.yaw);
@@ -404,25 +446,7 @@ function loop(){requestAnimationFrame(loop);tm+=.016;
  cam.position.set(P.x,1.6,P.z);cam.rotation.set(P.pitch,P.yaw,0);
  frames.forEach(f=>{if(f.userData.fl)f.position.y+=Math.sin(tm*2+f.position.x)*.002});dust.rotation.y=tm*.012;
  sync();
- if($('youtube-screen').style.display!=='none'){
-   const corners=[[-1.2,.7,0],[1.2,.7,0],[-1.2,-.7,0],[1.2,-.7,0]].map(v=>{
-     const q=tv.localToWorld(new THREE.Vector3(v[0],v[1],v[2]));q.project(cam);
-     return {x:(q.x*.5+.5)*innerWidth,y:(-q.y*.5+.5)*innerHeight};
-   });
-   const xs=corners.map(q=>q.x),ys=corners.map(q=>q.y),el=$('youtube-screen');
-   const left=Math.min(...xs),top=Math.min(...ys),width=Math.max(0.001,Math.max(...xs)-left),height=Math.max(0.001,Math.max(...ys)-top);
-   // Match the YouTube layer to the TV's projected 3D quadrilateral.
-   // Corner order: top-left, top-right, bottom-left, bottom-right.
-   const pct=(value,origin,size)=>Math.max(0,Math.min(100,(value-origin)/size*100));
-   const tl=[pct(corners[0].x,left,width),pct(corners[0].y,top,height)];
-   const tr=[pct(corners[1].x,left,width),pct(corners[1].y,top,height)];
-   const bl=[pct(corners[2].x,left,width),pct(corners[2].y,top,height)];
-   const br=[pct(corners[3].x,left,width),pct(corners[3].y,top,height)];
-   const point=q=>q[0].toFixed(2)+'% '+q[1].toFixed(2)+'%';
-   el.style.left=left+'px';el.style.top=top+'px';el.style.width=width+'px';el.style.height=height+'px';
-   el.style.clipPath='polygon('+[tl,tr,br,bl].map(point).join(',')+')';
-   el.style.webkitClipPath=el.style.clipPath;
- }
+ updateYouTubeScreen();
  rd.render(sc,cam)}
 loop();
 }
